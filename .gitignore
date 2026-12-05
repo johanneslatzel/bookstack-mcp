@@ -1,0 +1,10 @@
+node_modules/
+coverage/
+.env
+dev/.env
+dist/
+site/
+log/
+data/
+bookstack-mcp.config.json
+*.tgz

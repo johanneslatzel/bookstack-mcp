@@ -1,0 +1,25 @@
+{
+  "mcp": {
+    "name": "bookstack-mcp",
+    "version": "0.1.0",
+    "port": 8095,
+    "autoStart": true,
+    "disabled": []
+  },
+  "bookstack": {
+    "baseUrl": "",
+    "tokenId": "",
+    "tokenSecret": "",
+    "timeoutMs": 10000,
+    "maxRetries": 5,
+    "retryBaseDelayMs": 1000,
+    "retryMaxDelayMs": 30000,
+    "concurrency": 3,
+    "cacheTtlMs": 300000,
+    "cacheMaxPageDetails": 1000
+  },
+  "bookstackTools": {
+    "maxChars": 20000,
+    "maxExportChars": 3000000
+  }
+}
