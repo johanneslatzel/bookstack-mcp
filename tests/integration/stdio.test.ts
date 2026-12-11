@@ -6,6 +6,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
+import { startMockBookstack } from '../helper/mock-bookstack.js';
 
 const TSX_CLI = path.resolve('node_modules/tsx/dist/cli.mjs');
 const STDIO_BIN = path.resolve('src/bin/stdio.ts');
@@ -29,13 +30,25 @@ const TOOL_NAMES = [
     'bookstack_export',
     'bookstack_get',
     'bookstack_list',
+    'bookstack_move',
+    'bookstack_page_append',
+    'bookstack_page_edit',
+    'bookstack_page_outline',
+    'bookstack_page_read',
+    'bookstack_recent_changes',
     'bookstack_search',
+    'bookstack_shelf_add_books',
+    'bookstack_shelf_order_books',
+    'bookstack_shelf_remove_books',
     'bookstack_update',
 ];
 
 interface JsonRpcMessage {
     id?: number;
-    result?: { tools?: Array<{ name: string }> };
+    result?: {
+        tools?: Array<{ name: string }>;
+        content?: Array<{ type: string; text?: string }>;
+    };
     error?: { message?: string };
 }
 
@@ -133,6 +146,28 @@ async function listTools(proc: StdioProcess): Promise<string[]> {
     expect(proc.invalidLines).toEqual([]);
     const response = proc.messages.find((message) => message.id === 2);
     return response?.result?.tools?.map((tool) => tool.name) ?? [];
+}
+
+async function callTool(
+    proc: StdioProcess,
+    name: string,
+    args: Record<string, unknown>,
+): Promise<string> {
+    const id = 3 + proc.messages.filter((message) => (message.id ?? 0) >= 3).length;
+    send(proc.child, {
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args },
+    });
+    await vi.waitFor(
+        () => {
+            expect(proc.messages.some((message) => message.id === id)).toBe(true);
+        },
+        { timeout: WAIT_TIMEOUT },
+    );
+    const response = proc.messages.find((message) => message.id === id);
+    return response?.result?.content?.find((item) => item.type === 'text')?.text ?? '';
 }
 
 async function freePort(): Promise<number> {
@@ -283,6 +318,56 @@ describe('stdio bin', () => {
             const exit = await proc.closed;
             expect(exit.code).toBe(1);
             expect(exit.stderr).toContain('missing required settings');
+        },
+        TEST_TIMEOUT,
+    );
+
+    it(
+        'calls move and shelf tools through the stdio server',
+        async () => {
+            const mock = await startMockBookstack({
+                'PUT /api/pages/4': (body) => ({ id: 4, name: 'Page', ...(body as object) }),
+                'GET /api/shelves/1': () => ({
+                    id: 1,
+                    name: 'Shelf',
+                    books: [{ id: 1 }, { id: 2 }],
+                }),
+                'PUT /api/shelves/1': (body) => ({
+                    id: 1,
+                    name: 'Shelf',
+                    books: (body as { books: number[] }).books.map((id) => ({ id })),
+                }),
+            });
+            try {
+                const proc = startStdio(
+                    cleanEnv({
+                        BOOKSTACK_URL: mock.baseUrl,
+                        BOOKSTACK_TOKEN_ID: 'id',
+                        BOOKSTACK_TOKEN_SECRET: 'secret',
+                        BOOKSTACK_MCP_CONFIG: path.join(dir, 'api-config.json'),
+                    }),
+                );
+                expect(await listTools(proc)).toContain('bookstack_move');
+                const move = await callTool(proc, 'bookstack_move', {
+                    entity: 'page',
+                    id: 4,
+                    book_id: 3,
+                });
+                expect(move).toContain('"book_id": 3');
+                const add = await callTool(proc, 'bookstack_shelf_add_books', {
+                    shelf_id: 1,
+                    books: [2, 3],
+                });
+                expect(add).toContain('"books"');
+                expect(mock.requests.map((request) => `${request.method} ${request.path}`)).toEqual(
+                    ['PUT /api/pages/4', 'GET /api/shelves/1', 'PUT /api/shelves/1'],
+                );
+                expect(mock.requests[2]?.body).toEqual({ books: [1, 2, 3] });
+                const exit = await stop(proc);
+                expect(exit.code).toBe(0);
+            } finally {
+                await mock.close();
+            }
         },
         TEST_TIMEOUT,
     );

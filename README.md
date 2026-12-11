@@ -15,7 +15,7 @@ stdio and HTTP MCP server exposing BookStack read and write tools.
 
 ## Features
 
-- BookStack read and write tools over MCP
+- BookStack read and write tools over MCP, provided by [`@johannes.latzel/llm-chat-bookstack`](https://johanneslatzel.github.io/llm-chat-bookstack/); the tool set is documented in the [API Reference](https://johanneslatzel.github.io/llm-chat-bookstack/api-reference/)
 - stdio transport for `npx` clients, plus HTTP and interactive HTTP modes
 - Separate connection and tool configuration
 - REPL commands for MCP, BookStack, and tool settings
@@ -65,7 +65,9 @@ opencode service set env BOOKSTACK_TOKEN_SECRET 'your-token-secret'
 opencode service start
 ```
 
-The example passes the token values directly. To read them from files instead, set `BOOKSTACK_TOKEN_ID_FILE` and `BOOKSTACK_TOKEN_SECRET_FILE` to the file paths. Direct `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET` take precedence when both are set.
+The example reads the token values from the environment. To read them from files instead, set `BOOKSTACK_TOKEN_ID_FILE` and `BOOKSTACK_TOKEN_SECRET_FILE` to the file paths. Direct `BOOKSTACK_TOKEN_ID` and `BOOKSTACK_TOKEN_SECRET` take precedence when both are set.
+
+To run multiple instances with separate config files and tool sets, set `BOOKSTACK_MCP_CONFIG` per entry. See the [multiple-instance quickstart](https://johanneslatzel.github.io/bookstack-mcp/quickstart/#multiple-instances).
 
 ### HTTP
 

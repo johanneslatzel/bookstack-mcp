@@ -1,6 +1,6 @@
 {
     "name": "@johannes.latzel/bookstack-mcp",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "MCP server exposing BookStack read and write tools",
     "license": "MIT",
     "files": [
@@ -78,9 +78,9 @@
         ]
     },
     "dependencies": {
-        "@johannes.latzel/bookstack-client": "^0.1.0",
+        "@johannes.latzel/bookstack-client": "^0.2.0",
         "@johannes.latzel/env": "^0.1.0",
-        "@johannes.latzel/llm-chat-bookstack": "^0.1.0",
+        "@johannes.latzel/llm-chat-bookstack": "^0.2.0",
         "@johannes.latzel/llm-chat-mcp": "^0.5.0",
         "@johannes.latzel/llm-chat-tool": "^0.1.0",
         "@johannes.latzel/terminal": "^0.6.0",

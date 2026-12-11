@@ -1,12 +1,18 @@
 # Quick Start
 
+## Install
+
+```bash
+npm install @johannes.latzel/bookstack-mcp
+```
+
 ## 1. Configure Credentials
 
 Set `BOOKSTACK_URL`, `BOOKSTACK_TOKEN_ID`, and `BOOKSTACK_TOKEN_SECRET`. The values can also live in `~/.config/bookstack-mcp/config.json`, which the server creates on first start.
 
 The base URL is required; an empty value makes requests fail with `BookStack base URL is not configured`. The token user's role needs **Access System API**.
 
-## 2. opencode (stdio)
+## 2. OpenCode (stdio)
 
 Add the server to `opencode.json`:
 
@@ -39,6 +45,65 @@ opencode service start
 
 The environment overrides values from the config file. Set `BOOKSTACK_MCP_CONFIG` to use another config file.
 
+### Multiple instances
+
+Each OpenCode server entry can use its own config file and tool set. Set `BOOKSTACK_MCP_CONFIG` per entry and use an absolute path: OpenCode passes the value through without expanding `~`.
+
+```json
+{
+    "mcp": {
+        "servers": {
+            "bookstack-read": {
+                "type": "local",
+                "command": ["npx", "-y", "@johannes.latzel/bookstack-mcp"],
+                "environment": {
+                    "BOOKSTACK_MCP_CONFIG": "/home/you/.config/bookstack-mcp/read.json"
+                }
+            },
+            "bookstack-write": {
+                "type": "local",
+                "command": ["npx", "-y", "@johannes.latzel/bookstack-mcp"],
+                "environment": {
+                    "BOOKSTACK_MCP_CONFIG": "/home/you/.config/bookstack-mcp/write.json"
+                }
+            }
+        }
+    }
+}
+```
+
+Create the config files before starting OpenCode. A read-only instance can disable every write tool:
+
+```json
+{
+    "mcp": {
+        "name": "bookstack-read",
+        "disabled": [
+            "bookstack_create",
+            "bookstack_update",
+            "bookstack_delete",
+            "bookstack_move",
+            "bookstack_page_edit",
+            "bookstack_page_append",
+            "bookstack_shelf_add_books",
+            "bookstack_shelf_remove_books",
+            "bookstack_shelf_order_books"
+        ]
+    },
+    "bookstack": {
+        "baseUrl": "https://bookstack.example.com",
+        "tokenId": "...",
+        "tokenSecret": "..."
+    },
+    "bookstackTools": {
+        "maxChars": 20000,
+        "maxExportChars": 3000000
+    }
+}
+```
+
+The write instance uses the same shape with a different `mcp.name` and `"disabled": []`. `mcp.disabled` is a denylist; unknown names are harmless, so the list can include tools from newer package versions. Environment variables override config-file values, so if the instances target different BookStack servers, set `BOOKSTACK_URL` and the token variables per entry or avoid global `BOOKSTACK_*` values. Tool gating is not a security boundary; use a read-only BookStack token for the read-only instance. Stdio instances do not need unique ports; HTTP instances do.
+
 ## 3. HTTP
 
 Run the HTTP server:
@@ -67,3 +132,7 @@ See [Development](development.md) for repository setup, the local BookStack fixt
 - **401/403**: check the token and the user role's `Access System API` permission.
 - **Connection refused**: check that BookStack is reachable from the host running the MCP server.
 - **Port conflict**: change `BOOKSTACK_MCP_PORT`.
+
+## Full API
+
+See [Tools](api-reference.md) for the package pointer and the [llm-chat-bookstack API Reference](https://johanneslatzel.github.io/llm-chat-bookstack/api-reference/) for tool names, parameters and output control.

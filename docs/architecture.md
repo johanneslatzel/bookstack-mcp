@@ -22,16 +22,13 @@
 
 The stdio mode writes protocol data to stdout and logs to stderr. `McpServerState` owns the `HttpMcpServer`; stdio mode registers tools directly on `StdioMcpServer`. The stdio and HTTP modes exit with status `1` when the base URL or a token is missing. The console mode loads `.env` from the working directory; the other modes do not.
 
-## Tool packages
+## Tool Packages
 
-| Package                     | Tools                                                                     |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `BookstackReadToolPackage`  | `bookstack_search`, `bookstack_list`, `bookstack_get`, `bookstack_export` |
-| `BookstackWriteToolPackage` | `bookstack_create`, `bookstack_update`, `bookstack_delete`                |
+The server registers `BookstackReadToolPackage` and `BookstackWriteToolPackage` from [`@johannes.latzel/llm-chat-bookstack`](https://johanneslatzel.github.io/llm-chat-bookstack/). Both take `(client, toolConfig)` and share one client and one mutable tool config, so a REPL change to `maxChars` applies to later calls without rebuilding the server. `maxExportChars` is configurable through the config file and environment.
 
-Both packages take `(client, toolConfig)`. The tools share one client and one mutable tool config, so a REPL change to `maxChars` applies to later calls without rebuilding the server. `maxExportChars` is configurable through the config file and environment.
+The tool set, parameters, and output control are documented in the package, not here: [API Reference](https://johanneslatzel.github.io/llm-chat-bookstack/api-reference/).
 
-## BookStack client
+## BookStack Client
 
 The client from `@johannes.latzel/bookstack-client`:
 
@@ -41,53 +38,25 @@ The client from `@johannes.latzel/bookstack-client`:
 - uses `AbortSignal.timeout` for request timeouts
 - caches the book list, page list, and page details with request coalescing, a TTL, and a page-detail bound
 - clears those caches when the connection target or cache settings change and after create, update, or delete
-- returns `{ data: Buffer, contentType }` for `pdf` and `zip` exports; the export tool encodes base64
+- returns `{ data: Buffer, contentType }` for `pdf` and `zip` exports
 
-Supported endpoints are the verified BookStack routes: `/api/system`, `/api/search`, `/api/search/book/{id}`, `/api/search/chapter/{id}`, CRUD on `/api/books`, `/api/chapters`, `/api/pages`, `/api/shelves`, and book/chapter/page exports.
+Supported endpoints are the verified BookStack routes: `/api/system`, `/api/search`, `/api/search/book/{id}`, `/api/search/chapter/{id}`, CRUD on `/api/books`, `/api/chapters`, `/api/pages`, `/api/shelves`, and book/chapter/page exports. Page tools use the page detail fields `html` (rendered), `raw_html` (stored editor source), `markdown` (Markdown pages only), `editor`, `updated_at`, and `revision_count`.
 
 ## Configuration
 
-The config file has three sections: `mcp` for server settings, `bookstack` for the client connection, and `bookstackTools` for tool-level settings. The repository ships a neutral example at `bookstack-mcp.config.example.json`.
-
-```json
-{
-    "mcp": {
-        "name": "bookstack-mcp",
-        "version": "0.1.0",
-        "port": 8095,
-        "autoStart": true,
-        "disabled": []
-    },
-    "bookstack": {
-        "baseUrl": "https://bookstack.example.com",
-        "tokenId": "",
-        "tokenSecret": "",
-        "timeoutMs": 10000,
-        "maxRetries": 5,
-        "retryBaseDelayMs": 1000,
-        "retryMaxDelayMs": 30000,
-        "concurrency": 3,
-        "cacheTtlMs": 300000,
-        "cacheMaxPageDetails": 1000
-    },
-    "bookstackTools": {
-        "maxChars": 20000,
-        "maxExportChars": 3000000
-    }
-}
-```
+The config file has three sections: `mcp` for server settings, `bookstack` for the client connection, and `bookstackTools` for tool-level settings. Copy `bookstack-mcp.config.example.json` and see [Environment Variables](env.md) for the fields and defaults.
 
 A legacy `maxChars` field inside the `bookstack` section is migrated to `bookstackTools` on load.
 
 ## REPL
 
-`bookstack show` prints the connection and tool settings with the token masked. The `bookstack` command group sets `set-url`, `set-token`, `set-timeout`, `set-max-retries`, `set-retry-base-delay`, `set-retry-max-delay`, `set-concurrency`, and `set-max-chars`. Every change is persisted immediately.
+The console exposes three command groups. `mcp` starts, stops and shows the server and sets `name`, `version`, `port` and `auto-start`. `tool` shows, enables and disables registered tools. `bookstack` shows the connection, tests it with `bookstack test`, and sets the URL, token, timeout, retry, concurrency and character limits. `bookstack show` masks the token, and every change is persisted immediately.
 
-## Development stack
+## Development Stack
 
 The local BookStack fixture lives under `dev/` and is not part of the published package. See [Development](development.md) for setup, login, API token creation, and local MCP wiring.
 
-## Security notes
+## Security Notes
 
 - The BookStack API token inherits the token user's permissions.
 - The development nginx proxy forwards all paths to BookStack; it does not expose MariaDB or the MCP server.

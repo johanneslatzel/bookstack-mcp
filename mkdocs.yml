@@ -16,7 +16,7 @@ nav:
   - Overview: index.md
   - Quick Start: quickstart.md
   - Architecture: architecture.md
-  - API Reference: api-reference.md
+  - Tools: api-reference.md
   - Environment Variables: env.md
   - Development: development.md
 markdown_extensions:

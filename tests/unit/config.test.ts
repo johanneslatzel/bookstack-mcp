@@ -51,7 +51,7 @@ describe('config defaults', () => {
     it('uses port 8095 and an unset BookStack URL', () => {
         expect(defaultMcpConfig()).toEqual({
             name: 'bookstack-mcp',
-            version: '0.1.0',
+            version: '0.1.1',
             port: 8095,
             autoStart: true,
             disabled: [],

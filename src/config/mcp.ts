@@ -3,7 +3,7 @@ import { isRecord, positiveInt, sanitizeStringArray, trimmedString } from '../li
 /** Default MCP server name. */
 export const DEFAULT_MCP_NAME = 'bookstack-mcp';
 /** Default MCP server version. */
-export const DEFAULT_MCP_VERSION = '0.1.0';
+export const DEFAULT_MCP_VERSION = '0.1.1';
 /** Default MCP HTTP port. */
 export const DEFAULT_MCP_PORT = 8095;
 /** Highest valid TCP port. */

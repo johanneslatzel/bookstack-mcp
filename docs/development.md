@@ -2,7 +2,7 @@
 
 The repository includes a local BookStack fixture for development and testing. It lives under `dev/` and is not part of the published package. Docker and Docker Compose are required.
 
-## Start the stack
+## Start the Stack
 
 ```bash
 cp dev/.env.example dev/.env
@@ -32,7 +32,7 @@ mv data dev/data
 
 If the move is refused because the container created root-owned files, run the move with `sudo`.
 
-## Admin access
+## Admin Access
 
 | Field    | Value                   |
 | -------- | ----------------------- |
@@ -54,7 +54,7 @@ npm run dev:up
 
 If the files are container-owned, run the removal with `sudo`.
 
-## Configure the MCP server
+## Configure the MCP Server
 
 Copy the server config example:
 
@@ -73,23 +73,22 @@ export BOOKSTACK_TOKEN_SECRET=...
 
 The development stack uses `dev/.env` for Docker Compose. The console entry point loads the root `.env`; the stdio and HTTP entry points read the process environment and the config file.
 
-## Run the server
+## Run the Server
 
-Build the package and start one entry point:
+Build the package, then start one entry point:
 
 ```bash
 npm install
 npm run build
-npm run prod:stdio
-npm run prod:serve
-npm run prod:console
 ```
+
+Use `npm run prod:stdio` for stdio, `npm run prod:serve` for HTTP without a REPL, or `npm run prod:console` for the REPL and HTTP server.
 
 `prod:stdio` speaks MCP over stdin/stdout. `prod:serve` runs the HTTP server without a REPL. `prod:console` starts the REPL and the HTTP server when `mcp.autoStart` is true.
 
 The published package exposes the same modes as `bookstack-mcp`, `bookstack-mcp-http`, and `bookstack-mcp-console`.
 
-## Stop and reset
+## Stop and Reset
 
 Stop the stack:
 
