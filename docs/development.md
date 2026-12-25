@@ -71,7 +71,7 @@ export BOOKSTACK_TOKEN_ID=...
 export BOOKSTACK_TOKEN_SECRET=...
 ```
 
-The development stack uses `dev/.env` for Docker Compose. The console entry point loads the root `.env`; the stdio and HTTP entry points read the process environment and the config file.
+The development stack uses `dev/.env` for Docker Compose. The console entry point loads the root `.env`; the stdio entry point reads the process environment and the config file.
 
 ## Run the Server
 
@@ -82,11 +82,21 @@ npm install
 npm run build
 ```
 
-Use `npm run prod:stdio` for stdio, `npm run prod:serve` for HTTP without a REPL, or `npm run prod:console` for the REPL and HTTP server.
+Use `npm run prod:stdio` for stdio, or `npm run prod:console` for the config and inspection REPL.
 
-`prod:stdio` speaks MCP over stdin/stdout. `prod:serve` runs the HTTP server without a REPL. `prod:console` starts the REPL and the HTTP server when `mcp.autoStart` is true.
+`prod:stdio` speaks MCP over stdin/stdout. `prod:console` starts the REPL and opens no network listener.
 
-The published package exposes the same modes as `bookstack-mcp`, `bookstack-mcp-http`, and `bookstack-mcp-console`.
+The published package exposes the same modes as `bookstack-mcp` and `bookstack-mcp-console`.
+
+For HTTP testing, start the built stdio bin behind supergateway:
+
+```bash
+npx -y supergateway \
+  --stdio "node dist/bin/stdio.js" \
+  --outputTransport streamableHttp \
+  --stateful \
+  --port 8095
+```
 
 ## Stop and Reset
 

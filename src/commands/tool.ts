@@ -1,20 +1,22 @@
 import { arg, command, container } from '@johannes.latzel/terminal';
 import type { CommandArguments, CommandContainer, CommandContext } from '@johannes.latzel/terminal';
 import { z } from 'zod';
-import { persistSection } from '../config/server-config.js';
 import type { ServerConfigStore } from '../config/server-config.js';
-import type { McpServerState } from '../mcp/state.js';
 
-function assertKnown(state: McpServerState, name: string): void {
-    if (!state.toolNames.includes(name)) {
+function assertKnown(toolNames: readonly string[], name: string): void {
+    if (!toolNames.includes(name)) {
         throw new Error(`unknown tool '${name}'`);
     }
 }
 
-/** tool REPL commands. */
+function disabledTools(store: ServerConfigStore): string[] {
+    return [...new Set(store.config.mcp.disabled)].sort();
+}
+
+/** tool config commands. */
 export function createToolCommands(
-    state: McpServerState,
     store: ServerConfigStore,
+    toolNames: readonly string[],
 ): CommandContainer {
     return container('tool', {
         description: 'enable and disable BookStack MCP tools',
@@ -23,24 +25,28 @@ export function createToolCommands(
                 'show',
                 (ctx: CommandContext) => {
                     ctx.stdout.write(`config file: ${store.path}\n`);
-                    ctx.stdout.write(`tools (${state.toolNames.length}):\n`);
+                    ctx.stdout.write(`tools (${toolNames.length}):\n`);
                     ctx.stdout.write('  enabled:\n');
-                    const enabled = state.toolNames.filter((name) => state.isEnabled(name));
+                    const disabled = new Set(disabledTools(store));
+                    const enabled = toolNames.filter((name) => !disabled.has(name));
                     if (enabled.length === 0) ctx.stdout.write('    - (none)\n');
                     for (const name of enabled) ctx.stdout.write(`    - ${name}\n`);
                     ctx.stdout.write('  disabled:\n');
-                    if (state.disabledTools.length === 0) ctx.stdout.write('    - (none)\n');
-                    for (const name of state.disabledTools) ctx.stdout.write(`    - ${name}\n`);
+                    const disabledList = disabledTools(store);
+                    if (disabledList.length === 0) ctx.stdout.write('    - (none)\n');
+                    for (const name of disabledList) ctx.stdout.write(`    - ${name}\n`);
                 },
-                { description: 'show registered tools and their state' },
+                { description: 'show known tools and their config state' },
             ),
             command(
                 'enable',
                 async (ctx: CommandContext, args: CommandArguments) => {
                     const name = await args.require<string>('name');
-                    assertKnown(state, name);
-                    state.enable(name);
-                    await persistSection(store, 'mcp', state.config);
+                    assertKnown(toolNames, name);
+                    store.config.mcp.disabled = disabledTools(store).filter(
+                        (entry) => entry !== name,
+                    );
+                    await store.save();
                     ctx.stdout.write(`enabled ${name}\n`);
                 },
                 {
@@ -52,9 +58,11 @@ export function createToolCommands(
                 'disable',
                 async (ctx: CommandContext, args: CommandArguments) => {
                     const name = await args.require<string>('name');
-                    assertKnown(state, name);
-                    state.disable(name);
-                    await persistSection(store, 'mcp', state.config);
+                    assertKnown(toolNames, name);
+                    store.config.mcp.disabled = [
+                        ...new Set([...disabledTools(store), name]),
+                    ].sort();
+                    await store.save();
                     ctx.stdout.write(`disabled ${name}\n`);
                 },
                 {

@@ -7,13 +7,13 @@ import { errorMessage } from '../lib/errors.js';
 import { isRecord, positiveInt } from '../lib/parse.js';
 import { defaultBookstackConfig, normalizeBaseUrl, sanitizeBookstackConfig } from './bookstack.js';
 import { resolveConfigPath } from './config-path.js';
-import { defaultMcpConfig, MAX_TCP_PORT, sanitizeMcpConfig } from './mcp.js';
+import { defaultMcpConfig, sanitizeMcpConfig } from './mcp.js';
 import type { McpConfig } from './mcp.js';
 import { defaultBookstackToolConfig, sanitizeBookstackToolConfig } from './tools.js';
 
 /** Persisted configuration for the standalone BookStack MCP server. */
 export interface ServerConfig {
-    /** MCP HTTP server settings. */
+    /** MCP server settings. */
     mcp: McpConfig;
     /** BookStack client settings. */
     bookstack: BookstackConfig;
@@ -58,8 +58,6 @@ export function applyEnvOverrides(config: ServerConfig): ServerConfig {
         bookstack: { ...config.bookstack },
         bookstackTools: { ...config.bookstackTools },
     };
-    const port = env.int('BOOKSTACK_MCP_PORT', undefined, 1, MAX_TCP_PORT);
-    if (port !== undefined) next.mcp.port = port;
     const name = env.optionalString('BOOKSTACK_MCP_NAME');
     if (name !== undefined) next.mcp.name = name;
     const baseUrl = env.optionalString('BOOKSTACK_URL');
@@ -164,16 +162,6 @@ export class ServerConfigStore {
     async save(): Promise<void> {
         saveServerConfig(this.path, this.config);
     }
-}
-
-/** Replaces one config section and persists the whole config. */
-export async function persistSection<K extends keyof ServerConfig>(
-    store: ServerConfigStore,
-    key: K,
-    value: ServerConfig[K],
-): Promise<void> {
-    store.config[key] = value;
-    await store.save();
 }
 
 export { resolveConfigPath };

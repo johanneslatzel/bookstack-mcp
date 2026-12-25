@@ -8,4 +8,4 @@ The authoritative tool list, parameters, output control, and page-editing behavi
 - [API Reference](https://johanneslatzel.github.io/llm-chat-bookstack/api-reference/)
 - [Architecture](https://johanneslatzel.github.io/llm-chat-bookstack/architecture/)
 
-The connected server reports the tools it exposes. The `tool show` REPL command lists them; `tool enable` and `tool disable` control which registered tools are visible to sessions.
+The connected server reports the tools it exposes. The `tool show` REPL command lists them; `tool enable` and `tool disable` persist the denylist used when the stdio server starts.

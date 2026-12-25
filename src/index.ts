@@ -14,14 +14,11 @@ import { createMcpCommands } from './commands/mcp.js';
 import { createToolCommands } from './commands/tool.js';
 import { resolveConfigPath } from './config/config-path.js';
 import { ServerConfigStore } from './config/server-config.js';
-import { env } from './lib/env.js';
 import { errorMessage } from './lib/errors.js';
-import { McpServerState } from './mcp/state.js';
 
-/** Transport mode selected by the bin entry point. */
+/** Mode selected by the bin entry point. */
 export enum BookstackMcpMode {
     Stdio = 'stdio',
-    Http = 'http',
     Console = 'console',
 }
 
@@ -55,6 +52,16 @@ function createToolConfig(store: ServerConfigStore): BookstackToolConfiguration 
     return new BookstackToolConfiguration(store.config.bookstackTools);
 }
 
+function collectToolNames(
+    client: BookstackClient,
+    toolConfig: BookstackToolConfiguration,
+): string[] {
+    return [
+        ...new BookstackReadToolPackage(client, toolConfig).tools(),
+        ...new BookstackWriteToolPackage(client, toolConfig).tools(),
+    ].map((tool) => tool.name);
+}
+
 /** Runs the MCP server over stdio. */
 async function runStdio(store: ServerConfigStore): Promise<void> {
     const client = createClient(store);
@@ -73,39 +80,18 @@ async function runStdio(store: ServerConfigStore): Promise<void> {
     await server.start();
 }
 
-/** Runs the noninteractive HTTP MCP server. */
-async function runHttp(store: ServerConfigStore): Promise<void> {
-    const client = createClient(store);
-    const toolConfig = createToolConfig(store);
-    const state = new McpServerState(store.config.mcp);
-    state.register(new BookstackReadToolPackage(client, toolConfig));
-    state.register(new BookstackWriteToolPackage(client, toolConfig));
-    installShutdown(() => state.stop());
-    await state.start();
-}
-
-/** Runs the interactive console with the HTTP server. */
+/** Runs the interactive config and inspection console. */
 async function runConsole(store: ServerConfigStore): Promise<void> {
     const client = createClient(store);
     const toolConfig = createToolConfig(store);
-    const state = new McpServerState(store.config.mcp);
-    state.register(new BookstackReadToolPackage(client, toolConfig));
-    state.register(new BookstackWriteToolPackage(client, toolConfig));
-    installShutdown(() => state.stop());
-    if (store.config.mcp.autoStart) await state.start();
     const repl = new Terminal();
-    repl.hook()
-        .beforeExit()
-        .do(async () => {
-            await state.stop();
-        });
-    repl.register(createMcpCommands(state, store));
+    repl.register(createMcpCommands(store));
     repl.register(createBookstackCommands(client, toolConfig, store));
-    repl.register(createToolCommands(state, store));
+    repl.register(createToolCommands(store, collectToolNames(client, toolConfig)));
     await repl.start();
 }
 
-/** Returns false when a stdio or HTTP server has no BookStack credentials. */
+/** Returns false when the stdio server has no BookStack credentials. */
 function requireCredentials(store: ServerConfigStore): boolean {
     const { baseUrl, tokenId, tokenSecret } = store.config.bookstack;
     const missing: string[] = [];
@@ -120,21 +106,16 @@ function requireCredentials(store: ServerConfigStore): boolean {
 }
 
 /**
- * Runs one transport mode. The console mode loads `.env` from the working
- * directory; the stdio and HTTP modes read only the process environment and
- * the config file.
+ * Runs one mode. Console mode loads `.env` from the working
+ * directory; stdio mode reads only the process environment and config file.
  *
- * @param mode - `stdio`, `http`, or `console`.
+ * @param mode - `stdio` or `console`.
  */
 export async function main(mode: BookstackMcpMode): Promise<void> {
     if (mode === BookstackMcpMode.Console) loadEnv({ quiet: true });
-    const noninteractive = env.string('BOOKSTACK_MCP_NONINTERACTIVE', '') === '1';
-    const effective =
-        mode === BookstackMcpMode.Console && noninteractive ? BookstackMcpMode.Http : mode;
     const store = new ServerConfigStore(resolveConfigPath());
-    if (effective !== BookstackMcpMode.Console && !requireCredentials(store)) return;
-    if (effective === BookstackMcpMode.Stdio) await runStdio(store);
-    else if (effective === BookstackMcpMode.Http) await runHttp(store);
+    if (mode === BookstackMcpMode.Stdio && !requireCredentials(store)) return;
+    if (mode === BookstackMcpMode.Stdio) await runStdio(store);
     else await runConsole(store);
 }
 

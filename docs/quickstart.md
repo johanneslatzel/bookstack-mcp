@@ -102,17 +102,31 @@ Create the config files before starting OpenCode. A read-only instance can disab
 }
 ```
 
-The write instance uses the same shape with a different `mcp.name` and `"disabled": []`. `mcp.disabled` is a denylist; unknown names are harmless, so the list can include tools from newer package versions. Environment variables override config-file values, so if the instances target different BookStack servers, set `BOOKSTACK_URL` and the token variables per entry or avoid global `BOOKSTACK_*` values. Tool gating is not a security boundary; use a read-only BookStack token for the read-only instance. Stdio instances do not need unique ports; HTTP instances do.
+The write instance uses the same shape with a different `mcp.name` and `"disabled": []`. `mcp.disabled` is a denylist; unknown names are harmless, so the list can include tools from newer package versions. Environment variables override config-file values, so if the instances target different BookStack servers, set `BOOKSTACK_URL` and the token variables per entry or avoid global `BOOKSTACK_*` values. Tool gating is not a security boundary; use a read-only BookStack token for the read-only instance. Each stdio instance is independent and does not need a port; each supergateway bridge needs its own `--port`.
 
-## 3. HTTP
+## 3. HTTP via supergateway
 
-Run the HTTP server:
+`bookstack-mcp` is stdio-only. To serve streamable HTTP, run it behind `supergateway --stateful`, which spawns one BookStack MCP child per MCP session:
 
 ```bash
-npm exec --yes --package=@johannes.latzel/bookstack-mcp -- bookstack-mcp-http
+npx -y supergateway \
+  --stdio "npx -y @johannes.latzel/bookstack-mcp" \
+  --outputTransport streamableHttp \
+  --stateful \
+  --port 8095
 ```
 
-Point the MCP client at `http://localhost:8095/mcp`. Set `BOOKSTACK_MCP_PORT` to use another port. The server exposes streamable HTTP and does not provide OAuth.
+Point the MCP client at `http://localhost:8095/mcp`. Add `--host 127.0.0.1` to accept local connections only; otherwise configure supergateway authentication or put the bridge behind a trusted proxy. The bridge provides the HTTP endpoint; `bookstack-mcp` itself opens no network port.
+
+## 4. Console
+
+The console provides configuration and inspection commands without starting an MCP transport or HTTP listener:
+
+```bash
+npm exec --yes --package=@johannes.latzel/bookstack-mcp -- bookstack-mcp-console
+```
+
+Use `bookstack test` to test the configured connection, `bookstack show` to inspect the connection settings, `tool show` to list tools, `tool enable` / `tool disable` to edit the denylist, and `mcp show` / `mcp name` / `mcp version` to inspect or edit MCP metadata. The console loads `.env` from the current working directory.
 
 ## Other Clients
 
@@ -131,7 +145,7 @@ See [Development](development.md) for repository setup, the local BookStack fixt
 - **Empty base URL**: set `BOOKSTACK_URL` or `bookstack.baseUrl`.
 - **401/403**: check the token and the user role's `Access System API` permission.
 - **Connection refused**: check that BookStack is reachable from the host running the MCP server.
-- **Port conflict**: change `BOOKSTACK_MCP_PORT`.
+- **Port conflict**: change the `--port` passed to supergateway.
 
 ## Full API
 

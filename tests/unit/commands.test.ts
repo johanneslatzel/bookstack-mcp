@@ -2,15 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BookstackClient } from '@johannes.latzel/bookstack-client';
-import type { HttpMcpServer } from '@johannes.latzel/llm-chat-mcp';
 import { CommandArguments } from '@johannes.latzel/terminal';
 import type { CommandContainer } from '@johannes.latzel/terminal';
 import { createBookstackCommands } from '../../src/commands/bookstack.js';
 import { createMcpCommands } from '../../src/commands/mcp.js';
 import { createToolCommands } from '../../src/commands/tool.js';
 import { defaultBookstackToolConfig } from '../../src/config/tools.js';
-import { defaultServerConfig, ServerConfigStore } from '../../src/config/server-config.js';
-import type { McpServerState } from '../../src/mcp/state.js';
+import { ServerConfigStore } from '../../src/config/server-config.js';
 import { createTempDirectory, findCommand, makeContext, output } from '../helper/index.js';
 
 let dir: string;
@@ -26,32 +24,6 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function fakeState(toolNames = ['bookstack_search', 'bookstack_create']): McpServerState {
-    const config = { ...defaultServerConfig().mcp };
-    const disabled = new Set<string>();
-    return {
-        config,
-        running: false,
-        toolNames,
-        // The commands never use the underlying HTTP server.
-        server: undefined as unknown as HttpMcpServer,
-        get disabledTools() {
-            return [...disabled].sort();
-        },
-        isEnabled: (name: string) => !disabled.has(name),
-        enable: (name: string) => disabled.delete(name),
-        disable: (name: string) => disabled.add(name),
-        register: vi.fn(),
-        start: vi.fn(async () => undefined),
-        stop: vi.fn(async () => undefined),
-        updateConfig: vi.fn(async (partial: Record<string, unknown>) => {
-            Object.assign(config, partial);
-        }),
-        rebuild: vi.fn(async () => undefined),
-        // The fake implements the surface the commands use; private state is not needed.
-    } as unknown as McpServerState;
-}
-
 async function run(container: CommandContainer, names: string[], args: Record<string, string>) {
     const [head, ...rest] = names;
     const cmd = findCommand(container, head!, ...rest);
@@ -61,40 +33,27 @@ async function run(container: CommandContainer, names: string[], args: Record<st
 }
 
 describe('mcp commands', () => {
-    it('shows config and starts/stops', async () => {
-        const state = fakeState();
-        const container = createMcpCommands(state, store);
-        const text = await run(container, ['show'], {});
-        expect(text).toContain('name: bookstack-mcp');
-        expect(text).toContain('port: 8095');
-        expect(text).toContain('running: false');
-        await run(container, ['start'], {});
-        await run(container, ['stop'], {});
-        expect(state.start).toHaveBeenCalled();
-        expect(state.stop).toHaveBeenCalled();
-    });
-
-    it('persists name, version, port and auto-start', async () => {
-        const state = fakeState();
-        const container = createMcpCommands(state, store);
+    it('shows config and persists name and version', async () => {
+        const container = createMcpCommands(store);
+        const shown = await run(container, ['show'], {});
+        expect(shown).toContain('name: bookstack-mcp');
+        expect(shown).toContain('version: 0.3.0');
+        expect(shown).toContain('disabled: (none)');
         expect(await run(container, ['name'], { value: 'custom' })).toContain('name set to custom');
         expect(await run(container, ['version'], { value: '2.0.0' })).toContain(
             'version set to 2.0.0',
         );
-        expect(await run(container, ['port'], { value: '9000' })).toContain('port set to 9000');
-        expect(await run(container, ['auto-start'], { enabled: 'false' })).toContain(
-            'auto start set to false',
-        );
-        // The command above wrote this file.
         const saved = JSON.parse(fs.readFileSync(store.path, 'utf8')) as {
-            mcp: { name: string; version: string; port: number; autoStart: boolean };
+            mcp: { name: string; version: string; disabled: string[] };
         };
-        expect(saved.mcp).toMatchObject({
+        expect(saved.mcp).toEqual({
             name: 'custom',
             version: '2.0.0',
-            port: 9000,
-            autoStart: false,
+            disabled: [],
         });
+        const updated = await run(container, ['show'], {});
+        expect(updated).toContain('name: custom');
+        expect(updated).toContain('version: 2.0.0');
     });
 });
 
@@ -201,25 +160,29 @@ describe('bookstack commands', () => {
 });
 
 describe('tool commands', () => {
+    const toolNames = ['bookstack_search', 'bookstack_create'];
+
     it('shows and toggles tools', async () => {
-        const state = fakeState();
-        const container = createToolCommands(state, store);
+        const container = createToolCommands(store, toolNames);
         const shown = await run(container, ['show'], {});
         expect(shown).toContain('tools (2):');
         expect(shown).toContain('bookstack_search');
         expect(await run(container, ['disable'], { name: 'bookstack_search' })).toContain(
             'disabled',
         );
-        expect(state.isEnabled('bookstack_search')).toBe(false);
+        expect(store.config.mcp.disabled).toEqual(['bookstack_search']);
+        expect(JSON.parse(fs.readFileSync(store.path, 'utf8')).mcp.disabled).toEqual([
+            'bookstack_search',
+        ]);
         expect(await run(container, ['enable'], { name: 'bookstack_search' })).toContain('enabled');
-        expect(state.isEnabled('bookstack_search')).toBe(true);
+        expect(store.config.mcp.disabled).toEqual([]);
         expect(JSON.parse(fs.readFileSync(store.path, 'utf8')).mcp.disabled).toEqual([]);
         await run(container, ['disable'], { name: 'bookstack_create' });
         expect(await run(container, ['show'], {})).toContain('disabled:\n    - bookstack_create');
     });
 
     it('rejects unknown tools', async () => {
-        const container = createToolCommands(fakeState(), store);
+        const container = createToolCommands(store, toolNames);
         const cmd = findCommand(container, 'disable');
         const { ctx } = makeContext();
         await expect(
@@ -228,8 +191,7 @@ describe('tool commands', () => {
     });
 
     it('show handles empty enabled and disabled lists', async () => {
-        const state = fakeState([]);
-        const container = createToolCommands(state, store);
+        const container = createToolCommands(store, []);
         const shown = await run(container, ['show'], {});
         expect(shown).toContain('enabled:\n    - (none)');
         expect(shown).toContain('disabled:\n    - (none)');

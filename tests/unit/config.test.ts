@@ -17,7 +17,6 @@ import {
 
 const ENV_KEYS = [
     'BOOKSTACK_MCP_CONFIG',
-    'BOOKSTACK_MCP_PORT',
     'BOOKSTACK_MCP_NAME',
     'BOOKSTACK_URL',
     'BOOKSTACK_TOKEN_ID',
@@ -48,12 +47,10 @@ afterEach(() => {
 });
 
 describe('config defaults', () => {
-    it('uses port 8095 and an unset BookStack URL', () => {
+    it('uses an unset BookStack URL and no HTTP server settings', () => {
         expect(defaultMcpConfig()).toEqual({
             name: 'bookstack-mcp',
-            version: '0.1.1',
-            port: 8095,
-            autoStart: true,
+            version: '0.3.0',
             disabled: [],
         });
         expect(defaultBookstackConfig()).toEqual({
@@ -111,8 +108,6 @@ describe('sanitizeServerConfig', () => {
         expect(config.mcp).toEqual({
             name: 'x',
             version: '2',
-            port: 9000,
-            autoStart: false,
             disabled: ['b', 'a'],
         });
         expect(config.bookstack).toEqual({
@@ -132,11 +127,9 @@ describe('sanitizeServerConfig', () => {
 
     it('rejects missing, empty and string numeric values', () => {
         const config = sanitizeServerConfig({
-            mcp: { port: 70000 },
             bookstack: { timeoutMs: ' ', cacheTtlMs: '' },
             bookstackTools: { maxChars: '1234', maxExportChars: '' },
         });
-        expect(config.mcp.port).toBe(defaultMcpConfig().port);
         expect(config.bookstack.timeoutMs).toBe(defaultBookstackConfig().timeoutMs);
         expect(config.bookstack.cacheTtlMs).toBe(defaultBookstackConfig().cacheTtlMs);
         expect(config.bookstackTools.maxChars).toBe(defaultBookstackToolConfig().maxChars);
@@ -168,7 +161,7 @@ describe('sanitizeServerConfig', () => {
 
     it('falls back for invalid field types', () => {
         const config = sanitizeServerConfig({
-            mcp: { name: '', version: 3, port: -1, autoStart: 'yes', disabled: 'nope' },
+            mcp: { name: '', version: 3, disabled: 'nope' },
             bookstack: {
                 baseUrl: '',
                 tokenId: 1,
@@ -196,7 +189,6 @@ describe('applyEnvOverrides', () => {
     });
 
     it('applies every supported env override', () => {
-        process.env.BOOKSTACK_MCP_PORT = '9001';
         process.env.BOOKSTACK_MCP_NAME = 'custom';
         process.env.BOOKSTACK_URL = 'http://env.local/';
         process.env.BOOKSTACK_TOKEN_ID = 'env-id';
@@ -211,7 +203,6 @@ describe('applyEnvOverrides', () => {
         process.env.BOOKSTACK_MAX_CHARS = '1234';
         process.env.BOOKSTACK_MAX_EXPORT_CHARS = '5678';
         const next = applyEnvOverrides(defaultServerConfig());
-        expect(next.mcp.port).toBe(9001);
         expect(next.mcp.name).toBe('custom');
         expect(next.bookstack).toEqual({
             baseUrl: 'http://env.local',
@@ -259,12 +250,10 @@ describe('applyEnvOverrides', () => {
         expect(() => applyEnvOverrides(defaultServerConfig())).toThrow('failed to read');
     });
 
-    it('ignores invalid port and empty name/url', () => {
-        process.env.BOOKSTACK_MCP_PORT = 'nope';
+    it('ignores empty name and url', () => {
         process.env.BOOKSTACK_MCP_NAME = ' ';
         process.env.BOOKSTACK_URL = ' ';
         const next = applyEnvOverrides(defaultServerConfig());
-        expect(next.mcp.port).toBe(8095);
         expect(next.mcp.name).toBe('bookstack-mcp');
         expect(next.bookstack.baseUrl).toBe('');
     });
@@ -312,9 +301,9 @@ describe('load and save', () => {
     it('store saves and reloads', async () => {
         const file = path.join(dir, 'nested', 'config.json');
         const store = new ServerConfigStore(file);
-        store.config.mcp.port = 9999;
+        store.config.mcp.name = 'custom';
         await store.save();
-        expect(new ServerConfigStore(file).config.mcp.port).toBe(9999);
+        expect(new ServerConfigStore(file).config.mcp.name).toBe('custom');
     });
 });
 

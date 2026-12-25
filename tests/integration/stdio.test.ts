@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -21,7 +20,6 @@ const ENV_KEYS = [
     'BOOKSTACK_TOKEN_ID_FILE',
     'BOOKSTACK_TOKEN_SECRET_FILE',
     'BOOKSTACK_MCP_CONFIG',
-    'BOOKSTACK_MCP_NONINTERACTIVE',
 ];
 
 const TOOL_NAMES = [
@@ -170,18 +168,6 @@ async function callTool(
     return response?.result?.content?.find((item) => item.type === 'text')?.text ?? '';
 }
 
-async function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const server = net.createServer();
-        server.once('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const address = server.address();
-            const port = typeof address === 'object' && address !== null ? address.port : 0;
-            server.close(() => resolve(port));
-        });
-    });
-}
-
 async function stop(proc: StdioProcess): Promise<{ code: number | null; stderr: string }> {
     proc.child.stdin.end();
     return proc.closed;
@@ -259,45 +245,82 @@ describe('stdio bin', () => {
     );
 
     it(
-        'loads .env in console mode and honors BOOKSTACK_MCP_NONINTERACTIVE',
+        'loads .env in console mode and provides config and connection commands without a listener',
         async () => {
-            const cwd = path.join(dir, 'console-project');
-            fs.mkdirSync(cwd);
-            const port = await freePort();
-            const configPath = path.join(dir, 'console-config.json');
-            fs.writeFileSync(
-                path.join(cwd, '.env'),
-                [
-                    'BOOKSTACK_MCP_NONINTERACTIVE=1',
-                    `BOOKSTACK_MCP_PORT=${port}`,
-                    'BOOKSTACK_URL=http://localhost:6875',
-                    'BOOKSTACK_TOKEN_ID=id',
-                    'BOOKSTACK_TOKEN_SECRET=secret',
-                    `BOOKSTACK_MCP_CONFIG=${configPath}`,
-                    '',
-                ].join('\n'),
-            );
-            const child = spawn(process.execPath, [TSX_CLI, CONSOLE_BIN], {
-                cwd,
-                env: cleanEnv({}),
-                stdio: ['pipe', 'pipe', 'pipe'],
+            const mock = await startMockBookstack({
+                'GET /api/system': () => ({ name: 'MockBookStack', version: '2.0' }),
             });
-            running.push(child);
-            let stderr = '';
-            child.stderr.on('data', (chunk: Buffer) => {
-                stderr += chunk.toString();
-            });
-            const closed = new Promise<number | null>((resolve) => {
-                child.on('exit', (code) => resolve(code));
-            });
-            await vi.waitFor(
-                () => {
-                    expect(stderr).toContain(`listening on port ${port}`);
-                },
-                { timeout: WAIT_TIMEOUT },
-            );
-            child.kill('SIGTERM');
-            expect(await closed).toBe(0);
+            try {
+                const cwd = path.join(dir, 'console-project');
+                fs.mkdirSync(cwd);
+                const configPath = path.join(dir, 'console-config.json');
+                fs.writeFileSync(
+                    path.join(cwd, '.env'),
+                    [
+                        `BOOKSTACK_URL=${mock.baseUrl}`,
+                        'BOOKSTACK_TOKEN_ID=id',
+                        'BOOKSTACK_TOKEN_SECRET=secret',
+                        `BOOKSTACK_MCP_CONFIG=${configPath}`,
+                        '',
+                    ].join('\n'),
+                );
+                const child = spawn(process.execPath, [TSX_CLI, CONSOLE_BIN], {
+                    cwd,
+                    env: cleanEnv({}),
+                    stdio: ['pipe', 'pipe', 'pipe'],
+                });
+                running.push(child);
+                let stdout = '';
+                let stderr = '';
+                child.stdout.on('data', (chunk: Buffer) => {
+                    stdout += chunk.toString();
+                });
+                child.stderr.on('data', (chunk: Buffer) => {
+                    stderr += chunk.toString();
+                });
+                const closed = new Promise<number | null>((resolve) => {
+                    child.on('exit', (code) => resolve(code));
+                });
+                await vi.waitFor(
+                    () => {
+                        expect(stdout).toContain('> ');
+                    },
+                    { timeout: WAIT_TIMEOUT },
+                );
+                child.stdin.write(
+                    [
+                        'mcp show',
+                        'tool show',
+                        'bookstack test',
+                        'bookstack set-max-retries 2',
+                        'tool disable bookstack_delete',
+                        'mcp name console-test',
+                        'exit',
+                        '',
+                    ].join('\n'),
+                );
+                expect(await closed).toBe(0);
+                expect(stderr).not.toContain('listening on port');
+                expect(stdout).toContain('name: bookstack-mcp');
+                expect(stdout).toContain('tools (16):');
+                expect(stdout).toContain('connected to MockBookStack 2.0');
+                expect(stdout).toContain('max retries set to 2');
+                expect(stdout).toContain('disabled bookstack_delete');
+                expect(stdout).toContain('name set to console-test');
+                const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                expect(saved.bookstack.maxRetries).toBe(2);
+                expect(saved.mcp).toMatchObject({
+                    name: 'console-test',
+                    disabled: ['bookstack_delete'],
+                });
+                expect(saved.mcp).not.toHaveProperty('port');
+                expect(saved.mcp).not.toHaveProperty('autoStart');
+                expect(mock.requests.map((request) => `${request.method} ${request.path}`)).toEqual(
+                    ['GET /api/system'],
+                );
+            } finally {
+                await mock.close();
+            }
         },
         TEST_TIMEOUT,
     );

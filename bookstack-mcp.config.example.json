@@ -1,9 +1,7 @@
 {
     "mcp": {
         "name": "bookstack-mcp",
-        "version": "0.1.1",
-        "port": 8095,
-        "autoStart": true,
+        "version": "0.3.0",
         "disabled": []
     },
     "bookstack": {

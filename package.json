@@ -1,6 +1,6 @@
 {
     "name": "@johannes.latzel/bookstack-mcp",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "MCP server exposing BookStack read and write tools",
     "license": "MIT",
     "files": [
@@ -35,7 +35,6 @@
     "types": "./dist/index.d.ts",
     "bin": {
         "bookstack-mcp": "./dist/bin/stdio.js",
-        "bookstack-mcp-http": "./dist/bin/http.js",
         "bookstack-mcp-console": "./dist/bin/console.js"
     },
     "exports": {
@@ -51,7 +50,6 @@
         "check:format": "prettier --check 'docs/**/*.md' 'src/**/*.ts' 'tests/**/*.ts'",
         "prod:stdio": "node dist/bin/stdio.js",
         "prod:console": "node dist/bin/console.js",
-        "prod:serve": "node dist/bin/http.js",
         "dev:up": "docker compose -f dev/docker-compose.yml up -d",
         "dev:down": "docker compose -f dev/docker-compose.yml down",
         "dev:logs": "docker compose -f dev/docker-compose.yml logs -f",
